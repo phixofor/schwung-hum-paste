@@ -1,0 +1,70 @@
+{
+ "title": "Hum Paste",
+ "children": [
+  {
+   "title": "Overview",
+   "lines": [
+    "Press Record and hum.",
+    "Press it again when",
+    "you are done.",
+    "",
+    "You hear it back as",
+    "notes on the track",
+    "you have selected.",
+    "Click to paste."
+   ]
+  },
+  {
+   "title": "Controls",
+   "lines": [
+    "Record: hum, done",
+    "Wheel: octave",
+    "Click: paste",
+    "Knob 1: key",
+    "Knob 2: timing",
+    "Knob 3: more notes",
+    "Track: where it goes",
+    "Play: Move's own",
+    "Back: stop, or leave"
+   ]
+  },
+  {
+   "title": "Good humming",
+   "lines": [
+    "Use headphones, or",
+    "Move hears itself.",
+    "",
+    "Sing da-da-da. Notes",
+    "are easier to tell",
+    "apart than in mmm.",
+    "",
+    "32 seconds at most."
+   ]
+  },
+  {
+   "title": "Timing",
+   "lines": [
+    "Hum while Move plays",
+    "and the notes land on",
+    "the beat.",
+    "",
+    "Hum while it stands",
+    "still and they stay",
+    "as you sang them."
+   ]
+  },
+  {
+   "title": "Pasting",
+   "lines": [
+    "Move records the",
+    "notes into the clip,",
+    "so it takes as long",
+    "as they last.",
+    "",
+    "Only empty clips are",
+    "used. Nothing you",
+    "have is changed."
+   ]
+  }
+ ]
+}
