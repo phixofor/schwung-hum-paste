@@ -19,7 +19,7 @@ Needs Schwung 1.11.0 or newer.
 | Record | Start humming, and again when you are done |
 | Turn the wheel | Up or down an octave |
 | Click the wheel | Paste it into the selected track |
-| Knob 1 | Key. It listens for it, or you choose, or any note goes |
+| Knob 1 | Key of this melody. It listens for it, or you choose, or any note goes |
 | Knob 2 | Timing: as sung, 1/16, 1/8 or 1/4 |
 | Knob 3 | Fewer or more notes |
 | Track buttons, Play | Move's own |
@@ -29,9 +29,10 @@ Needs Schwung 1.11.0 or newer.
 
 - **Use headphones.** Otherwise the microphone hears Move too. If a cable is in the audio input, that is used in place of the microphone.
 - **Sing "da-da-da".** Two notes of the same pitch need a small gap to be told apart.
-- **One voice at a time**, 32 seconds at most. It hears one note at a time, so no chords.
+- **One voice at a time**, 32 seconds or 16 bars at most. It hears one note at a time, so no chords.
 - **Hum while Move plays** and the notes land on the beat, where you sang them. If Move is stopped, the timing stays as you sang it, at the tempo of the set.
 - **Only empty clips.** Nothing you have made is changed. Your last melody is kept, so you can leave, pick an empty slot on Move and come back.
+- **Changing track stops a paste.**
 - **4/4 only**, on tracks 1 to 4, not on drum tracks.
 - **No sound is saved or sent.** Only pitch and loudness are kept, on your Move.
 
@@ -47,7 +48,7 @@ Measured on 16 recordings by four people who hum songs, none of them used to set
 
 Basic Pitch is made for any instrument and for chords, and does more than this. For one voice, a plain pitch tracker did better here, and it is small enough to follow you live.
 
-The recordings are from [HumTrans](https://huggingface.co/datasets/dadinghh2/HumTrans) (CC BY-NC 4.0). None of them are in this repository.
+The recordings are from [HumTrans](https://huggingface.co/datasets/dadinghh2/HumTrans) (CC BY-NC 4.0). None of them are in this repository. `node tests/accuracy.mjs ../schwung/src/` fetches them and measures Hum Paste again.
 
 ## Build it yourself
 
@@ -62,6 +63,8 @@ git clone --depth 1 --branch v1.11.0 https://github.com/charlesvestal/schwung ..
 `build.sh` runs the real module against a simulated Move with a made-up voice, then packs `hum-paste-module.tar.gz`.
 
 To release, set `version` in `hum-paste/module.json` and push a tag with the same number, such as `v0.1.0`. GitHub builds, tests, attaches the package and updates `release.json`.
+
+Pasting is the same code in both modules, and a release stops if they differ. So after a change there, push both repositories before the tags. `./tests/same.sh ../schwung-chord-paste` checks it.
 
 ## How it works
 

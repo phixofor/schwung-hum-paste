@@ -17,14 +17,14 @@
 
 import * as os from 'os';
 import {
-    MidiCC, MoveBack, MoveRec, MoveMainButton, MoveMainKnob, MoveKnob1
+    MidiCC, MoveBack, MoveRec, MoveMainButton, MoveMainKnob, MoveKnob1, MoveRow1, MoveRow4
 } from '/data/UserData/schwung/shared/constants.mjs';
 import { decodeDelta } from '/data/UserData/schwung/shared/input_filter.mjs';
 import { announce } from '/data/UserData/schwung/shared/screen_reader.mjs';
 
 const HOME = '/data/UserData/schwung/modules/tools/hum-paste/';
 const CONFIG = HOME + 'config.json';                 /* the name Schwung keeps when the module is updated */
-const TAKE = HOME + 'take.json';                     /* the last melody: pitch and loudness, no sound */
+const TAKE = HOME + 'take.json';                     /* the last melody, to pick a clip on Move and come back: pitch and loudness, no sound */
 /* Schwung writes what it reads of Move's set to MODEL while MODEL_ON exists: which track is
  * selected, which slots hold clips, and the beat a clip started on. */
 const MODEL_ON = '/data/UserData/schwung/move_model_on';
@@ -34,22 +34,23 @@ const TICKS = 96, BAR = 4 * TICKS;                   /* per beat, as in dsp.so *
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const KEYS = ['C/Am', 'Db/Bbm', 'D/Bm', 'Eb/Cm', 'E/C#m', 'F/Dm', 'F#/D#m', 'G/Em', 'Ab/Fm', 'A/F#m', 'Bb/Gm', 'B/G#m'];
 const TIMING = [['as sung', 0], ['1/16', 24], ['1/8', 48], ['1/4', 96]];
-const DETAIL = [['fewest', 20, 99], ['fewer', 15, 14], ['normal', 11, 10], ['more', 8, 7], ['most', 5, 5]];     /* shortest note, in frames; dip between two, in dB */
+const NORMAL = 2, DETAIL = [['fewest', 20, 99], ['fewer', 15, 14], ['normal', 11, 10], ['more', 8, 7], ['most', 5, 5]];     /* shortest note, in frames; dip between two, in dB */
 const FRAME = 512 / 44100;                           /* seconds between two measurements */
 const LATE = .04;                                    /* ...and how far behind the voice they are */
 const WAIT = 2, RECORD = 3, DONE = 4, HEAR = 5;      /* what dsp.so is doing */
-const POLL_MS = 40, DRAW_MS = 60, SETTLE_MS = 90, CHECK_MS = 1500, NOTE_MS = 3500, LEAVE_MS = 500;
+const POLL_MS = 40, DRAW_MS = 60, SETTLE_MS = 90, REST_MS = 250, CHECK_MS = 1500, NOTE_MS = 3500, LEAVE_MS = 500;
 
 /* ---------- from pitch to notes ---------- */
 const mod = (v, n) => ((v % n) + n) % n;
 
-/* frames: [hz, sure, level]. Gives [from, to, note, strength], from and to in frames.
+/* frames: [hz, level]. Gives [from, to, note, strength], from and to in frames.
  * scale: the notes to choose from, 0-11, or null for all twelve.
  * The numbers were fitted on 24 recordings of people humming known songs and checked on
- * 16 others, by other people (HumTrans): 79% of the notes right, 88% when the key is known. */
+ * 16 others, by other people: 79 points of 100, and 88 when the key is known. To measure it
+ * again: tests/accuracy.mjs. */
 function hear(frames, scale, shortest, dip) {
-    const n = frames.length, top = frames.map(f => f[2]).sort((a, b) => a - b)[Math.floor(n * .95)] || 0;
-    const heard = frames.map(([hz, , level]) => hz && level > top * .12 ? 69 + 12 * Math.log2(hz / 440) : null);
+    const n = frames.length, top = frames.map(f => f[1]).sort((a, b) => a - b)[Math.floor(n * .95)] || 0;
+    const heard = frames.map(([hz, level]) => hz && level > top * .12 ? 69 + 12 * Math.log2(hz / 440) : null);
     /* one moment an octave off is a mistake */
     const voice = heard.map((v, i) => {
         if (v === null) return v;
@@ -83,7 +84,7 @@ function hear(frames, scale, shortest, dip) {
     const path = new Array(n);
     for (let i = n - 1; i >= 0; i--) { path[i] = k; k = back[i][k]; }
     /* the same note again: the voice dips in between */
-    const db = frames.map(f => 20 * Math.log10(Math.max(f[2], 1))), loud = db.map((v, i) => ((i ? db[i - 1] : v) + v + (i < n - 1 ? db[i + 1] : v)) / 3), out = [];
+    const db = frames.map(f => 20 * Math.log10(Math.max(f[1], 1))), loud = db.map((v, i) => ((i ? db[i - 1] : v) + v + (i < n - 1 ? db[i + 1] : v)) / 3), out = [];
     const most = (a, b) => { let m = -99; for (let i = a; i < b; i++) m = Math.max(m, loud[i]); return m; };
     for (let i = 0, j; i < n; i = j) {
         for (j = i; j < n && path[j] === path[i];) j++;
@@ -93,7 +94,7 @@ function hear(frames, scale, shortest, dip) {
             if (loud[q] <= loud[q - 1] && loud[q] <= loud[q + 1] && q - a >= shortest && Math.min(most(Math.max(a, q - 14), q), most(q + 1, Math.min(j, q + 15))) - loud[q] >= dip) { out.push([a, q, keys[path[i]]]); a = q; }
         out.push([a, j, keys[path[i]]]);
     }
-    return out.filter(o => o[1] - o[0] >= shortest).map(o => [...o, Math.min(1, Math.max(...frames.slice(o[0], o[1]).map(f => f[2])) / top)]);
+    return out.filter(o => o[1] - o[0] >= shortest).map(o => [...o, Math.min(1, Math.max(...frames.slice(o[0], o[1]).map(f => f[1])) / top)]);
 }
 
 /* The key that holds most of what was sung; the key of the set when it is as good. */
@@ -109,7 +110,7 @@ function findKey(notes, ofSet) {
     return best;
 }
 
-/* Notes in ticks, laid where they belong in a loop of 1, 2, 4, 8 or 16 bars.
+/* Notes in ticks, laid where they belong in a loop of 1, 2, 4, 8 or 16 bars. cut: there was more than 16.
  * t: { frames, tempo, beat: the tick it began on, -1 if Move was stopped,
  *      loop, origin: the loop that played: its bars, 0 = none, and the tick it began on } */
 function arrange(notes, t, grid) {
@@ -125,48 +126,55 @@ function arrange(notes, t, grid) {
     }
     const first = Math.floor((out[0].from + (grid ? 0 : 24)) / BAR) * BAR, bars = Math.ceil((out[out.length - 1].to - first - 48) / BAR);
     const len = BAR * ([1, 2, 4, 8].find(x => x >= bars) || 16);
-    return { len, notes: out.map(x => { const from = mod(x.from - (t.loop ? 0 : first), len); return [from, Math.min(len, from + x.to - x.from), x.n, x.v]; }).filter(x => x[1] - x[0] > 6).slice(0, 256).sort((a, b) => a[0] - b[0]) };
+    const all = out.filter(x => x.from < first + len).map(x => {
+        const a = Math.max(x.from, first), from = mod(a - (t.loop ? 0 : first), len);      /* sung a little before the first bar: on it */
+        return [from, Math.min(len, from + x.to - a), x.n, x.v];
+    });
+    return { len, cut: all.length < out.length, notes: all.filter(x => x[1] - x[0] > 6).slice(0, 256).sort((a, b) => a[0] - b[0]) };
 }
 
 /* ---------- what is chosen ---------- */
 let config = {}, take = null, seq = null, key = -1;
 let note = '', noteAt = 0;                           /* on the bottom line for a while */
-let dirty = true, soundAt = 0, trace = [];
+let dirty = true, makeAt = 0, soundAt = 0, trace = [];
 
 function save() { host_write_file(CONFIG, JSON.stringify(config)); }
+function keep() { if (take) host_write_file(TAKE, JSON.stringify(take)); }
 
 function keyOfSet() {
     const m = host_get_move_info();
     if (!m || !m.valid || m.rootNote < 0) return -1;
     return m.scale === 'Major' ? m.rootNote : m.scale === 'Minor' ? (m.rootNote + 3) % 12 : -1;
 }
-/* Make notes of the take, by the knobs. Hearing it is the slow part, so octave and timing go without. */
-let notes = [], heardAs = null;
-function make() {
-    const as = [config.key, config.detail], same = heardAs && heardAs.take === take && heardAs.as.join() === as.join();
-    if (!same) {
+/* Make notes of the take, by the knobs. Hearing it is the slow part, so octave and timing go without.
+ * With "fewest" there may be nothing left of a quick melody: then a little more, up to most. */
+let notes = [], heard = {};
+function make(most) {
+    const as = take.key + ' ' + config.detail;
+    makeAt = 0;
+    if (heard.take !== take || heard.as !== as) {
         const [, shortest, dip] = DETAIL[config.detail];
-        notes = config.key < 2 ? hear(take.frames, null, shortest, dip) : null;
-        key = config.key === 0 ? findKey(notes, keyOfSet()) : config.key - 2;                /* -1 = all twelve */
+        notes = take.key < 2 ? hear(take.frames, null, shortest, dip) : null;
+        key = take.key === 0 ? findKey(notes, keyOfSet()) : take.key - 2;                    /* -1 = all twelve */
         if (key >= 0) notes = hear(take.frames, MAJOR.map(m => (m + key) % 12), shortest, dip);
-        heardAs = { take, as };
+        heard = { take, as };
+        if (!notes.length && config.detail < most) { config.detail++; say('Notes: ' + DETAIL[config.detail][0]); return make(most); }
     }
     seq = notes.length ? arrange(notes, take, TIMING[take.timing][1]) : null;
     if (seq) seq.notes = seq.notes.map(([a, b, n, v]) => [a, b, Math.max(0, Math.min(127, n + 12 * config.octave)), v]);
-    soundAt = Date.now() + SETTLE_MS;
+    soundAt = Date.now();
     dirty = true;
 }
 
+/* Say it now, make the notes when the knob rests. */
 function turn(knob, d) {
     if (!seq || mode === HEAR || pasting()) return;
     let said;
     if (knob < 0) { config.octave = Math.max(-3, Math.min(3, config.octave + d)); said = 'Octave ' + (config.octave > 0 ? '+' : '') + config.octave; }
-    if (knob === 0) { config.key = mod(config.key + d, 14); said = config.key === 0 ? 'Key: I listen' : config.key === 1 ? 'Key: any note' : 'Key: ' + KEYS[config.key - 2]; }
+    if (knob === 0) { take.key = mod(take.key + d, 14); said = take.key === 0 ? 'Key: I listen' : take.key === 1 ? 'Key: any note' : 'Key: ' + KEYS[take.key - 2]; }
     if (knob === 1) { take.timing = mod(take.timing + d, TIMING.length); if (take.beat >= 0) config.timing = take.timing; said = 'Timing: ' + TIMING[take.timing][0]; }
     if (knob === 2) { config.detail = Math.max(0, Math.min(DETAIL.length - 1, config.detail + d)); said = 'Notes: ' + DETAIL[config.detail][0]; }
-    const before = seq;
-    make();
-    if (!seq) seq = before;                          /* nothing left at that setting: keep what there was */
+    makeAt = Math.max(makeAt, Date.now() + (knob === 0 || knob === 2 ? REST_MS : SETTLE_MS));
     say(said);
 }
 
@@ -184,20 +192,23 @@ function startHum() {
 function stopHum() {
     tell('hear', 0);
     poll();
-    const frames = [];
+    const frames = [], old = take, detail = config.detail;
     for (let i = 0; i < count; i += 500) {
-        const v = String(host_module_get_param('f' + i) || '').split(' ').map(Number);
-        for (let k = 0; k + 2 < v.length; k += 3) frames.push([v[k] / 10, v[k + 1] / 100, v[k + 2]]);
+        const numbers = 2 * Math.min(500, count - i);
+        let v = [];
+        for (let k = 0; k < 5 && v.length < numbers; k++) v = String(host_module_get_param('f' + i) || '').split(' ').map(Number);      /* now and then Schwung doesn't answer */
+        if (v.length < numbers) return say('Lost it. Hum again');
+        for (let k = 0; k < numbers; k += 2) frames.push([v[k] / 10, v[k + 1]]);
     }
-    const old = take;
     /* without a beat to hum to, the timing stays as sung */
-    if (frames.length) { take = { ...began, beat, frames, timing: beat < 0 ? 0 : config.timing }; make(); }
-    if (!frames.length || !seq) { take = old; if (take) make(); say('Heard nothing. Closer?'); return; }
-    announce(seq.notes.length + ' notes');
+    if (frames.length) { take = { ...began, beat, frames, key: 0, timing: beat < 0 ? 0 : config.timing }; make(NORMAL); }
+    if (!frames.length || !seq) { take = old; config.detail = detail; if (take) make(NORMAL); say('Heard nothing. Closer?'); return; }
+    keep();
+    if (seq.cut) say('Only 16 bars fit'); else announce(seq.notes.length + ' notes');
 }
 
 /* ---------- Move ---------- */
-let mode = 0, tick = -1, busy = 0, count = 0, pitch = 0, beat = -1;        /* what dsp.so last said */
+let mode = 0, tick = -1, busy = 0, pressed = 0, count = 0, pitch = 0, beat = -1;      /* what dsp.so last said */
 let told = {};
 let paste = null;                                    /* { track, had: clips there before, until, start, over } */
 const pasting = () => mode === WAIT || mode === RECORD || (paste && !paste.over);
@@ -206,13 +217,14 @@ function tell(k, v) { return host_module_set_param_blocking(k, String(v), 100); 
 function tellIfNew(k, v) { if (told[k] !== v && tell(k, v)) told[k] = v; }
 function poll() {
     const s = String(host_module_get_param('state') || '').split(' ').map(Number);
-    if (s.length !== 6) return false;
-    if (s[0] !== mode || s[1] !== tick || s[3] !== count) dirty = true;
-    [mode, tick, busy, count, pitch, beat] = s;
+    if (s.length !== 7) return false;
+    if (s[0] !== mode || s[1] !== tick || s[4] !== count) dirty = true;
+    [mode, tick, busy, pressed, count, pitch, beat] = s;
     return true;
 }
 function forget(path) { try { os.remove(path); } catch (e) { /* not there */ } }
 
+/* ---------- pasting: from here to the screen the same in schwung-chord-paste and schwung-hum-paste ---------- */
 /* The selected track and the longest loop that plays on another, or null when Schwung can't see them. */
 function look() {
     try {
@@ -264,9 +276,14 @@ function startPaste() {
     poll();
 }
 
+/* Another track was picked. Move stops recording by itself then, and Record would now go to that track.
+ * If dsp.so doesn't answer, watchPaste() asks again. */
+function strayed() { if (!tell('drop', 1)) return; paste = null; told.origin = undefined; say('Stopped: other track'); }
+
 function watchPaste(t) {
     if (!paste) return;
-    const clip = seen && seen.track === paste.track && seen.here && !paste.had.includes(seen.here.id) ? seen.here : null;
+    if (seen && seen.track !== paste.track) { if (paste.over) paste = null; else strayed(); return; }
+    const clip = seen && seen.here && !paste.had.includes(seen.here.id) ? seen.here : null;
     if (paste.over) {                                /* did Move keep what it should? */
         if (t - paste.over < CHECK_MS) return;
         const bars = clip ? (clip.loop[1] - clip.loop[0]) / 4 : 0;
@@ -285,6 +302,13 @@ function watchPaste(t) {
 
 function sound() {
     if (tell('seq', [seq.len, ...seq.notes.flat()].join(' '))) soundAt = 0;
+}
+
+/* Closed from outside: what waits in dsp.so is thrown away, so let go of Record and the notes from here. */
+function letGo() {
+    poll();
+    if (pressed) [127, 0].forEach(v => move_midi_inject_to_move([0x0B, 0xB0, MoveRec, v]));
+    if (seq && told.ch !== undefined) new Set(seq.notes.map(n => n[2])).forEach(n => move_midi_inject_to_move([0x28, 0x80 | told.ch, n, 0]));
 }
 
 /* ---------- the screen ---------- */
@@ -328,13 +352,13 @@ function draw() {
 let ready = false, polledAt = 0, leaving = 0, left = false, turned = [];
 
 globalThis.init = function () {
-    told = {}; mode = 0; tick = -1; busy = 0; count = 0; paste = null; seen = null; seenAt = 0; ready = false; take = null; seq = null; trace = [];
-    polledAt = 0; leaving = 0; left = false; turned = []; note = ''; drawnAt = 0; dirty = true; soundAt = 0;
+    told = {}; mode = 0; tick = -1; busy = 0; pressed = 0; count = 0; paste = null; seen = null; seenAt = 0; ready = false; take = null; seq = null; trace = [];
+    polledAt = 0; leaving = 0; left = false; turned = []; note = ''; drawnAt = 0; dirty = true; makeAt = 0; soundAt = 0;
     try { config = JSON.parse(host_read_file(CONFIG)) || {}; } catch (e) { config = {}; }
-    config = { key: 0, timing: 1, detail: 2, octave: 0, ...config };
+    config = { timing: 1, detail: 2, octave: 0, ...config };
     forget(MODEL);                                   /* an old one would be out of date */
     host_write_file(MODEL_ON, '');
-    try { take = JSON.parse(host_read_file(TAKE)); if (take) make(); } catch (e) { take = null; seq = null; }
+    try { take = JSON.parse(host_read_file(TAKE)); if (take) make(NORMAL); } catch (e) { take = null; seq = null; }
 };
 
 globalThis.tick = function () {
@@ -360,6 +384,7 @@ globalThis.tick = function () {
     }
     const move = host_get_move_info();
     if (ready && mode !== HEAR && !pasting()) {
+        if (makeAt && t >= makeAt) make(DETAIL.length - 1);
         if (move && move.selectedTrack >= 0) tellIfNew('ch', move.selectedTrack);
         if (seen) tellIfNew('origin', seen.origin);
         if (told.ch !== undefined && soundAt && t >= soundAt && seq && !(seen && seen.t.drum_rack === 1)) sound();
@@ -379,10 +404,11 @@ globalThis.onMidiMessageInternal = function (data) {
         if (pasting()) { tell('quiet', 1); paste = null; told.origin = undefined; say('Stopped'); return; }
         leaving = Date.now();
         save();
-        if (take) host_write_file(TAKE, JSON.stringify(take));       /* to pick a clip on Move and come back */
+        keep();
         tell('quiet', 1);
     } else if (cc === MoveRec || (cc === MoveMainButton && (mode === HEAR || !seq))) { if (v) mode === HEAR ? stopHum() : startHum(); }
-    else if (cc === MoveMainButton) { if (v) startPaste(); }
+    else if (cc === MoveMainButton) { if (v) { if (makeAt) make(DETAIL.length - 1); startPaste(); } }
+    else if (cc >= MoveRow4 && cc <= MoveRow1) { if (v && paste && !paste.over && MoveRow1 - cc !== paste.track) strayed(); }      /* sooner than MODEL tells */
     else if (cc === MoveMainKnob) { const d = decodeDelta(v); if (d) turn(-1, Math.sign(d)); }
     else if (cc >= MoveKnob1 && cc < MoveKnob1 + 3) {
         const k = cc - MoveKnob1;
@@ -393,11 +419,7 @@ globalThis.onMidiMessageInternal = function (data) {
 globalThis.onMidiMessageExternal = function () {};
 
 globalThis.onUnload = function () {
-    /* Closed from outside: what waits in dsp.so is thrown away, so let go of the notes from here. */
-    if (!left) {
-        if (mode === RECORD) [127, 0].forEach(v => move_midi_inject_to_move([0x0B, 0xB0, MoveRec, v]));
-        if (seq && told.ch !== undefined) new Set(seq.notes.map(n => n[2])).forEach(n => move_midi_inject_to_move([0x28, 0x80 | told.ch, n, 0]));
-    }
+    if (!left) letGo();
     forget(MODEL_ON);
     forget(MODEL_LOG);
 };

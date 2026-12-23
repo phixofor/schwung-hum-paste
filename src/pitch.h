@@ -22,7 +22,7 @@ typedef struct {
     int fresh;
 } pitch_t;
 
-typedef struct { float hz, sure, level; } pitch_frame_t;      /* hz 0 = no pitch; sure 0..1; level 0..1, rms */
+typedef struct { float hz, level; } pitch_frame_t;      /* hz 0 = no pitch; level 0..1, rms */
 
 static const float pitch_fir[PITCH_TAPS / 2] = {              /* low-pass at 4 kHz, symmetric */
     0.000914f, 0.001796f, 0.002723f, 0.003075f, 0.001647f, -0.002644f, -0.009707f, -0.017418f,
@@ -35,7 +35,7 @@ static void pitch_find(const pitch_t *p, pitch_frame_t *f)
 {
     float d[PITCH_LAGS + 1], sum = 0, power = 0;
     for (int i = 0; i < PITCH_WIN; i++) power += p->x[i + PITCH_LAGS / 2] * p->x[i + PITCH_LAGS / 2];
-    f->hz = f->sure = 0;
+    f->hz = 0;
     f->level = pitch_sqrt(power / PITCH_WIN);
     d[0] = 1;
     for (int l = 1; l <= PITCH_LAGS - 1; l++) {
@@ -55,7 +55,6 @@ static void pitch_find(const pitch_t *p, pitch_frame_t *f)
     if (off > 1) off = 1;
     if (off < -1) off = -1;
     f->hz = PITCH_RATE / (at + off);
-    f->sure = 1 - d[at];
 }
 
 /* 128 samples, -1..1. Returns 1 when there is a new frame. */

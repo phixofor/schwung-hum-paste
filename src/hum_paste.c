@@ -12,7 +12,7 @@
 
 static struct {
     pitch_t p;
-    struct { uint16_t hz, level; uint8_t sure; } f[FRAMES];    /* tenths of a Hz; of 65535; of 100 */
+    struct { uint16_t hz, level; } f[FRAMES];      /* tenths of a Hz; of 65535 */
     int n, beat;                     /* beat: where in the song it began, in ticks, -1 = Move was stopped */
 } M;
 
@@ -26,7 +26,6 @@ static void hear(int samples)
     if (!pitch_feed(&M.p, x, &f)) return;
     M.f[M.n].hz = (uint16_t)(f.hz * 10);
     M.f[M.n].level = (uint16_t)(f.level * 65535);
-    M.f[M.n].sure = (uint8_t)(f.sure * 100);
     if (++M.n == FRAMES) S.mode = QUIET;
 }
 
@@ -60,11 +59,10 @@ static int get_param(void *i, const char *key, char *buf, int len)
         o = put(buf, o, M.n);
         o = put(buf, o, M.n ? M.f[M.n - 1].hz : 0);
         o = put(buf, o, M.beat);
-    } else if (*key == 'f' && len >= 500 * 16) {
+    } else if (*key == 'f' && len >= 500 * 12) {
         const char *s = key + 1;
         for (int k = num(&s), end = k + 500; k < end && k < M.n; k++) {
             o = put(buf, o, M.f[k].hz);
-            o = put(buf, o, M.f[k].sure);
             o = put(buf, o, M.f[k].level);
         }
         if (!o) buf[o++] = ' ';
