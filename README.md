@@ -33,6 +33,8 @@ Needs Schwung 1.11.0 or newer.
 - **Hum while Move plays** and the notes land on the beat, where you sang them. If Move is stopped, the timing stays as you sang it, at the tempo of the set.
 - **Only empty clips.** Nothing you have made is changed. Your last melody is kept, so you can leave, pick an empty slot on Move and come back.
 - **Changing track stops a paste.**
+- **Leave the volume knob alone during a paste.** A fast turn can make a note or two late.
+- **Track 1 must listen to MIDI channel 1**, track 2 to channel 2 and so on, as they do from the start. If you have changed that on Move, the notes don't get there.
 - **4/4 only**, on tracks 1 to 4, not on drum tracks.
 - **No sound is saved or sent.** Only pitch and loudness are kept, on your Move.
 

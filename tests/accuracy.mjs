@@ -56,6 +56,7 @@ function listen(wav) {
     const pcm = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length - wav.length % 2)), frames = [];      /* mono, 44.1 kHz */
     W.sim_reset(); tell('hear\0' + 1); W.param();
     for (let i = 0; i + 128 <= pcm.length; i += 128) {
+        if (i % 12800 === 0) { tell('state'); W.ask(); }                  /* as ui.js does: dsp.so stops when nobody asks */
         const mic = new Int16Array(W.memory.buffer, W.mic(), 256);
         for (let k = 0; k < 128; k++) mic[k * 2] = mic[k * 2 + 1] = pcm[i + k];
         W.frame_step();

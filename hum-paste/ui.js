@@ -28,7 +28,8 @@ const TAKE = HOME + 'take.json';                     /* the last melody, to pick
 /* Schwung writes what it reads of Move's set to MODEL while MODEL_ON exists: which track is
  * selected, which slots hold clips, and the beat a clip started on. */
 const MODEL_ON = '/data/UserData/schwung/move_model_on';
-const MODEL = '/data/UserData/schwung/move_model.json', MODEL_LOG = '/data/UserData/schwung/move_model.log';
+const MODEL = '/data/UserData/schwung/move_model.json';
+const MODEL_LOGS = ['/data/UserData/schwung/move_model.log', '/data/UserData/schwung/phase_model.log'];      /* it writes these too, and they only grow */
 
 const TICKS = 96, BAR = 4 * TICKS;                   /* per beat, as in dsp.so */
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
@@ -182,9 +183,8 @@ function turn(knob, d) {
 let began = null;
 function startHum() {
     if (pasting()) return;
-    const m = host_get_move_info();
     if (!tell('hear', 1)) return;
-    began = { tempo: m && m.tempo > 0 ? m.tempo : 120, loop: seen ? seen.loop : 0, origin: told.origin || 0 };
+    began = { loop: seen ? seen.loop : 0, origin: told.origin || 0 };
     trace = []; note = ''; dirty = true;
     announce('Hum');
     poll();
@@ -201,14 +201,14 @@ function stopHum() {
         for (let k = 0; k < numbers; k += 2) frames.push([v[k] / 10, v[k + 1]]);
     }
     /* without a beat to hum to, the timing stays as sung */
-    if (frames.length) { take = { ...began, beat, frames, key: 0, timing: beat < 0 ? 0 : config.timing }; make(NORMAL); }
+    if (frames.length) { take = { ...began, tempo: tempo > 0 ? tempo / 100 : 120, beat, frames, key: 0, timing: beat < 0 ? 0 : config.timing }; make(NORMAL); }
     if (!frames.length || !seq) { take = old; config.detail = detail; if (take) make(NORMAL); say('Heard nothing. Closer?'); return; }
     keep();
     if (seq.cut) say('Only 16 bars fit'); else announce(seq.notes.length + ' notes');
 }
 
 /* ---------- Move ---------- */
-let mode = 0, tick = -1, busy = 0, pressed = 0, count = 0, pitch = 0, beat = -1;      /* what dsp.so last said */
+let mode = 0, tick = -1, busy = 0, pressed = 0, count = 0, pitch = 0, beat = -1, tempo = 0;      /* what dsp.so last said */
 let told = {};
 let paste = null;                                    /* { track, had: clips there before, until, start, over } */
 const pasting = () => mode === WAIT || mode === RECORD || (paste && !paste.over);
@@ -217,9 +217,9 @@ function tell(k, v) { return host_module_set_param_blocking(k, String(v), 100); 
 function tellIfNew(k, v) { if (told[k] !== v && tell(k, v)) told[k] = v; }
 function poll() {
     const s = String(host_module_get_param('state') || '').split(' ').map(Number);
-    if (s.length !== 7) return false;
+    if (s.length !== 8) return false;
     if (s[0] !== mode || s[1] !== tick || s[4] !== count) dirty = true;
-    [mode, tick, busy, pressed, count, pitch, beat] = s;
+    [mode, tick, busy, pressed, count, pitch, beat, tempo] = s;
     return true;
 }
 function forget(path) { try { os.remove(path); } catch (e) { /* not there */ } }
@@ -248,6 +248,7 @@ function look() {
     } catch (e) { return null; }
 }
 let seen = null, seenAt = 0;
+let onTrack = false;                                 /* a track button was pressed: Schwung doesn't notice while a tool is open */
 
 function say(text) { note = text; noteAt = Date.now(); dirty = true; announce(text); }
 
@@ -255,7 +256,7 @@ function startPaste() {
     if (!seq || pasting()) return;
     const s = seen = look(), view = shadow_get_move_ui_mode(), m = host_get_move_info(), bars = seq.len / BAR;
     if (!s) return say("Can't see the clips");
-    if (view === 1 || view === 3) return say('Open a track first');      /* Move records in Note mode only */
+    if (view === 3 || (view === 1 && !onTrack)) return say('Open a track first');      /* Move records in Note mode only */
     if (s.t.drum_rack === 1) return say('That is a drum track');
     if (!s.four) return say('Only in 4/4');
     if (!s.empty) return say('Pick an empty clip');
@@ -308,6 +309,7 @@ function sound() {
 function letGo() {
     poll();
     if (pressed) [127, 0].forEach(v => move_midi_inject_to_move([0x0B, 0xB0, MoveRec, v]));
+    tell('drop', 1);
     if (seq && told.ch !== undefined) new Set(seq.notes.map(n => n[2])).forEach(n => move_midi_inject_to_move([0x28, 0x80 | told.ch, n, 0]));
 }
 
@@ -352,11 +354,11 @@ function draw() {
 let ready = false, polledAt = 0, leaving = 0, left = false, turned = [];
 
 globalThis.init = function () {
-    told = {}; mode = 0; tick = -1; busy = 0; pressed = 0; count = 0; paste = null; seen = null; seenAt = 0; ready = false; take = null; seq = null; trace = [];
+    told = {}; mode = 0; tick = -1; busy = 0; pressed = 0; count = 0; paste = null; seen = null; seenAt = 0; onTrack = false; ready = false; take = null; seq = null; trace = [];
     polledAt = 0; leaving = 0; left = false; turned = []; note = ''; drawnAt = 0; dirty = true; makeAt = 0; soundAt = 0;
     try { config = JSON.parse(host_read_file(CONFIG)) || {}; } catch (e) { config = {}; }
     config = { timing: 1, detail: 2, octave: 0, ...config };
-    forget(MODEL);                                   /* an old one would be out of date */
+    [MODEL, ...MODEL_LOGS].forEach(forget);          /* an old MODEL would be out of date; the logs grew if Move was turned off with this open */
     host_write_file(MODEL_ON, '');
     try { take = JSON.parse(host_read_file(TAKE)); if (take) make(NORMAL); } catch (e) { take = null; seq = null; }
 };
@@ -408,7 +410,7 @@ globalThis.onMidiMessageInternal = function (data) {
         tell('quiet', 1);
     } else if (cc === MoveRec || (cc === MoveMainButton && (mode === HEAR || !seq))) { if (v) mode === HEAR ? stopHum() : startHum(); }
     else if (cc === MoveMainButton) { if (v) { if (makeAt) make(DETAIL.length - 1); startPaste(); } }
-    else if (cc >= MoveRow4 && cc <= MoveRow1) { if (v && paste && !paste.over && MoveRow1 - cc !== paste.track) strayed(); }      /* sooner than MODEL tells */
+    else if (cc >= MoveRow4 && cc <= MoveRow1) { if (v) { onTrack = true; if (paste && !paste.over && MoveRow1 - cc !== paste.track) strayed(); } }      /* sooner than MODEL tells */
     else if (cc === MoveMainKnob) { const d = decodeDelta(v); if (d) turn(-1, Math.sign(d)); }
     else if (cc >= MoveKnob1 && cc < MoveKnob1 + 3) {
         const k = cc - MoveKnob1;
@@ -419,7 +421,7 @@ globalThis.onMidiMessageInternal = function (data) {
 globalThis.onMidiMessageExternal = function () {};
 
 globalThis.onUnload = function () {
-    if (!left) letGo();
+    if (!left) { letGo(); if (ready) { save(); keep(); } }
     forget(MODEL_ON);
-    forget(MODEL_LOG);
+    MODEL_LOGS.forEach(forget);
 };

@@ -48,7 +48,8 @@ static void set_param(void *i, const char *key, const char *val)
     } else if (S.mode == HEAR) S.mode = QUIET;
 }
 
-/* "state": as in paste.h, then how many frames there are, the last pitch, where it began
+/* "state": as in paste.h, then how many frames there are, the last pitch, where it began, the tempo
+ * (of 100): the one Move plays in, also when it follows another clock
  * "f0", "f500"...: 500 frames from there on */
 static int get_param(void *i, const char *key, char *buf, int len)
 {
@@ -59,6 +60,7 @@ static int get_param(void *i, const char *key, char *buf, int len)
         o = put(buf, o, M.n);
         o = put(buf, o, M.n ? M.f[M.n - 1].hz : 0);
         o = put(buf, o, M.beat);
+        o = put(buf, o, host && host->get_bpm ? (int)(host->get_bpm() * 100) : 0);
     } else if (*key == 'f' && len >= 500 * 12) {
         const char *s = key + 1;
         for (int k = num(&s), end = k + 500; k < end && k < M.n; k++) {
