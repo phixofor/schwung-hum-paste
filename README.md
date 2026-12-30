@@ -4,7 +4,7 @@ A [Schwung](https://github.com/charlesvestal/schwung) tool for Ableton Move. Hum
 
 It finds the key you hummed in and keeps to it, so a note that was a little off lands where you meant it. Move itself records the melody, so it ends up as normal notes in a normal clip.
 
-> **Not yet tried on a real Move.** It is tested against a simulated one. Back up sets you care about first.
+> Tried on a real Move, and tested against a simulated one. Back up sets you care about first.
 
 ## Install
 
@@ -72,7 +72,7 @@ Pasting is the same code in both modules, and a release stops if they differ. So
 
 - `src/pitch.h`: the pitch of your voice, 86 times a second, with the [YIN](http://audition.ens.fr/adc/pdf/2002_JASA_YIN.pdf) method.
 - `hum-paste/ui.js`: the screen, the controls, and making notes of the pitch.
-- `src/paste.h`: the timing. It presses Move's Record just before the loop starts over, plays on, and presses Record again when all bars have gone by. The same file as in [Chord Paste](https://github.com/phixofor/schwung-chord-paste).
+- `src/paste.h`: the timing. It presses Move's Record just before the next place where the bars fit the loop, plays them from the top, and presses Record again when all bars have gone by. The same file as in [Chord Paste](https://github.com/phixofor/schwung-chord-paste).
 - `tests/`: a model of Move in C, and the tests.
 
 ## Credits

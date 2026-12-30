@@ -67,12 +67,13 @@ const TUNE = [[0, 1, 57], [1, .5, 60], [1.5, .5, 62], [2, 1.5, 64], [3.5, .5, 62
 const until_ = f => { for (let i = 0; i < 90000 && !f(); i++) frame(); };
 const finish = () => { for (let i = 0; i < 90000 && !/^(Pasted|Got|No clip|Move didn't|Stopped)/.test(said.at(-1)); i++) frame(); };
 /* Each note of the clip is where it was heard: at the same place in the loop that plays. And the clip begins where that loop does. */
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
 const pasted = (loop = 0, origin = 0) => {
-    const s = seq(), len = s.len / 96, off = get(3) - Math.round(get(3) / 4) * 4, at = Math.round(get(3) / 4) * 4, from = loop ? origin : at;
+    const s = seq(), len = s.len / 96, off = get(3) - Math.round(get(3) / 4) * 4, at = Math.round(get(3) / 4) * 4, from = at;
     const want = s.notes.map(([a, b, m]) => [((a / 96 + from - at) % len + len) % len, (b - a) / 96, m]).sort((x, y) => x[0] - y[0]), have = Array.from({ length: get(10) }, (_, i) => [get(11, i) + off, get(12, i) - get(11, i), get(13, i)]).sort((x, y) => x[0] - y[0]);
     assert.equal(said.at(-1), 'Pasted: ' + len / 4 + (len > 4 ? ' bars' : ' bar')); assert(off <= .01 && off > -.2); assert.deepEqual(have.map(h => h[2]), want.map(w => w[2]));
     want.forEach((w, i) => { const d = have[i][0] - w[0]; assert(d > -.01 && d < .12, `note ${i} at ${have[i][0]}, not ${w[0]}`); assert(Math.abs(have[i][1] - w[1]) < .45); });
-    if (loop) assert.equal((at - origin) % Math.max(loop, len), 0, 'the clip starts at ' + at); assert.equal(get(4), len); assert.equal(get(5), 0); assert.equal(get(14), 0); assert.equal(get(8), 0); assert.equal(get(6), 2);
+    if (loop) assert.equal((at - origin) % gcd(loop, len), 0, 'the clip starts at ' + at); assert.equal(get(4), len); assert.equal(get(5), 0); assert.equal(get(14), 0); assert.equal(get(8), 0); assert.equal(get(6), 2);
 };
 let n = 0, bad = 0, all = 0; const [part, parts] = PART.split('/').map(Number);
 const t = (name, f) => { if (all++ % parts !== part || (process.env.ONLY && !name.includes(process.env.ONLY))) return; try { f(); n++; console.log('ok  ', name); } catch (e) { bad++; console.log('FAIL', name, '|', e.message.split('\n').slice(0, 3).join(' '), process.env.V ? e.stack : ''); } };
